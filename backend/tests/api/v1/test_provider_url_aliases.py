@@ -2,12 +2,14 @@
 resolves. Nothing else accepts the pre-split slug."""
 
 import pytest
+from sqlalchemy.orm import Session
 from starlette.testclient import TestClient
 
 from app.config import settings
 from app.constants.provider_urls import from_url_slug
 from app.schemas.enums import ProviderName
 from tests.factories import ApiKeyFactory
+from tests.utils import api_key_headers
 
 
 class TestUrlSlugMapping:
@@ -38,26 +40,31 @@ class TestUrlSlugMapping:
 
 class TestAuthorizeRoute:
     @pytest.mark.parametrize("slug", ["google", "google_health"])
-    def test_both_slugs_reach_the_provider(self, client: TestClient, api_v1_prefix: str, slug: str) -> None:
+    def test_both_slugs_reach_the_provider(
+        self, client: TestClient, db: Session, api_v1_prefix: str, slug: str
+    ) -> None:
         """Google redirects to whichever callback path was registered, so both must route."""
         response = client.get(
             f"{api_v1_prefix}/oauth/{slug}/authorize",
             params={"user_id": "123e4567-e89b-12d3-a456-426614174000"},
+            headers=api_key_headers(ApiKeyFactory().plain_key),
         )
-        assert response.status_code != 404
+        assert response.status_code not in (401, 404)
 
-    def test_unknown_provider_is_rejected(self, client: TestClient, api_v1_prefix: str) -> None:
+    def test_unknown_provider_is_rejected(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         response = client.get(
             f"{api_v1_prefix}/oauth/nonsense/authorize",
             params={"user_id": "123e4567-e89b-12d3-a456-426614174000"},
+            headers=api_key_headers(ApiKeyFactory().plain_key),
         )
         assert response.status_code == 400
 
-    def test_sdk_provider_cannot_be_authorized(self, client: TestClient, api_v1_prefix: str) -> None:
+    def test_sdk_provider_cannot_be_authorized(self, client: TestClient, db: Session, api_v1_prefix: str) -> None:
         """health_connect resolves but has no OAuth, so it is a 400 rather than a 404."""
         response = client.get(
             f"{api_v1_prefix}/oauth/health_connect/authorize",
             params={"user_id": "123e4567-e89b-12d3-a456-426614174000"},
+            headers=api_key_headers(ApiKeyFactory().plain_key),
         )
         assert response.status_code == 400
 

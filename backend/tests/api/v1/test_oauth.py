@@ -13,8 +13,13 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from tests.factories import DeveloperFactory
-from tests.utils import developer_auth_headers
+from app.config import settings
+from tests.factories import ApiKeyFactory, DeveloperFactory
+from tests.utils import api_key_headers, developer_auth_headers
+
+
+def _api_key() -> dict[str, str]:
+    return api_key_headers(ApiKeyFactory().plain_key)
 
 
 class TestOAuthAuthorizeEndpoint:
@@ -29,6 +34,7 @@ class TestOAuthAuthorizeEndpoint:
         response = client.get(
             "/api/v1/oauth/garmin/authorize",
             params={"user_id": str(user_id)},
+            headers=_api_key(),
         )
 
         # Assert
@@ -44,7 +50,7 @@ class TestOAuthAuthorizeEndpoint:
         """Test OAuth flow with optional redirect URI."""
         # Arrange
         user_id = uuid4()
-        redirect_uri = "https://myapp.com/oauth/callback"
+        redirect_uri = f"{settings.frontend_url}/oauth/callback"
 
         # Act
         response = client.get(
@@ -53,6 +59,7 @@ class TestOAuthAuthorizeEndpoint:
                 "user_id": str(user_id),
                 "redirect_uri": redirect_uri,
             },
+            headers=_api_key(),
         )
 
         # Assert
@@ -72,6 +79,7 @@ class TestOAuthAuthorizeEndpoint:
             response = client.get(
                 f"/api/v1/oauth/{provider}/authorize",
                 params={"user_id": str(user_id)},
+                headers=_api_key(),
             )
 
             # Assert
@@ -83,7 +91,7 @@ class TestOAuthAuthorizeEndpoint:
     def test_authorize_missing_user_id(self, client: TestClient, db: Session) -> None:
         """Test authorization without user_id parameter."""
         # Act
-        response = client.get("/api/v1/oauth/garmin/authorize")
+        response = client.get("/api/v1/oauth/garmin/authorize", headers=_api_key())
 
         # Assert
         assert response.status_code == 400
@@ -94,6 +102,7 @@ class TestOAuthAuthorizeEndpoint:
         response = client.get(
             "/api/v1/oauth/garmin/authorize",
             params={"user_id": "not-a-uuid"},
+            headers=_api_key(),
         )
 
         # Assert
@@ -108,6 +117,7 @@ class TestOAuthAuthorizeEndpoint:
         response = client.get(
             "/api/v1/oauth/invalid-provider/authorize",
             params={"user_id": str(user_id)},
+            headers=_api_key(),
         )
 
         # Assert
@@ -122,6 +132,7 @@ class TestOAuthAuthorizeEndpoint:
         response = client.get(
             "/api/v1/oauth/apple/authorize",
             params={"user_id": str(user_id)},
+            headers=_api_key(),
         )
 
         # Assert - Should fail because apple doesn't have OAuth

@@ -63,6 +63,8 @@ Save the `id` - you'll need it for all subsequent API calls.
 
 Initiate OAuth to connect the user to their wearable provider.
 
+The request must carry a credential (an API key, a developer token, or an SDK token for that same user). A `redirect_uri` is accepted only if it is on the origin of `FRONTEND_URL` or a `CORS_ORIGINS` entry, or listed in `OAUTH_REDIRECT_ALLOWLIST`.
+
 ```bash
 curl -X GET "http://localhost:8000/api/v1/oauth/garmin/authorize?user_id=550e8400-e29b-41d4-a716-446655440000&redirect_uri=https://yourapp.com/connected" \
   -H "X-Open-Wearables-API-Key: YOUR_API_KEY"
