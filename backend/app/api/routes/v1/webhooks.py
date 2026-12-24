@@ -257,3 +257,23 @@ async def update_webhook_subscription(
     except NotImplementedError as e:
         raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(e))
     return WebhookUpdatedResponse(updated=result)
+
+
+# ---------------------------------------------------------------------------
+# Callback URLs that carry a secret token. Declared last, so that the
+# subscription routes above are matched first.
+# ---------------------------------------------------------------------------
+
+
+@router.post("/{callback_token}")
+def handle_provider_webhook_with_token(
+    provider: str,
+    callback_token: str,
+    request: Request,
+    db: DbSession,
+    body: Annotated[bytes, Depends(_read_body)],
+) -> dict:
+    """Receive an incoming webhook event on a callback URL that carries a secret token."""
+    if not _get_webhook_handler(provider).requires_callback_token:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    return handle_provider_webhook(provider, request, db, body)

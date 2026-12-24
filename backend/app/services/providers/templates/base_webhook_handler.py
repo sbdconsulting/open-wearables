@@ -42,6 +42,7 @@ from fastapi import HTTPException, Request
 
 from app.database import DbSession
 from app.utils.structured_logging import log_structured
+from app.utils.webhook_callback import redact_callback_url
 
 
 class BaseWebhookHandler(ABC):
@@ -69,6 +70,9 @@ class BaseWebhookHandler(ABC):
     #: Top-level webhook-payload key holding the provider-side user id.
     #: Override extract_user_id() instead when it isn't a flat field (e.g. Garmin).
     user_id_field: str | None = None
+
+    #: Set by providers that cannot sign their webhooks and authenticate by a token in the callback path.
+    requires_callback_token: bool = False
 
     def __init__(self, provider_name: str) -> None:
         self.provider_name = provider_name
@@ -212,7 +216,7 @@ class BaseWebhookHandler(ABC):
                 "warning",
                 "Webhook signature verification failed",
                 provider=self.provider_name,
-                path=request.url.path,
+                path=redact_callback_url(request.url.path),
                 client_host=request.client.host if request.client else None,
             )
             raise HTTPException(status_code=401, detail="Invalid webhook signature")

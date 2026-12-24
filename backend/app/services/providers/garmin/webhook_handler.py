@@ -7,6 +7,17 @@ never exceeded.
 
 PING (callbackURL-based) mode is not supported — those notifications are
 ignored and the endpoint still returns 200 so Garmin stops retrying.
+
+Authenticity
+------------
+  Garmin does not sign its notifications. The callback URL carries a token
+  derived from ``SECRET_KEY`` (``app.utils.webhook_callback.callback_token``),
+  which is the only credential. The operator prints the URL with
+  ``scripts/garmin_webhook_url.py`` and sets it in the Garmin portal for every
+  data type. The ``garmin-client-id`` header is public, so it only filters out
+  requests meant for another Garmin app. Until the portal has been switched, URLs
+  without the token are still accepted while
+  ``GARMIN_ACCEPT_WEBHOOKS_WITHOUT_TOKEN`` is on.
 """
 
 import contextlib
@@ -37,6 +48,7 @@ from app.services.providers.garmin.workouts import GarminWorkouts
 from app.services.providers.templates.base_webhook_handler import BaseWebhookHandler
 from app.services.raw_payload_storage import store_raw_payload
 from app.utils.structured_logging import log_structured
+from app.utils.webhook_callback import CALLBACK_TOKEN_PARAM, callback_token, callback_token_matches
 
 logger = logging.getLogger(__name__)
 
@@ -67,11 +79,12 @@ _PROCESS_PUSH_TASK = "app.integrations.celery.tasks.webhook_push_task.process_we
 class GarminWebhookHandler(BaseWebhookHandler):
     """Webhook handler for Garmin Health API push/ping events.
 
-    Garmin does not sign request bodies with HMAC; it identifies itself via the
-    ``garmin-client-id`` request header.  ``verify_signature`` checks that this
-    header matches the configured ``settings.garmin_client_id`` (constant-time),
-    failing closed when the value is not configured.
+    Authentication is described in the module docstring. ``verify_signature``
+    checks the public ``garmin-client-id`` header (failing closed when it is not
+    configured) and then the token in the callback path.
     """
+
+    requires_callback_token = True
 
     def __init__(self, garmin_workouts: GarminWorkouts, garmin_247: Garmin247Data) -> None:
         super().__init__("garmin")
@@ -124,6 +137,26 @@ class GarminWebhookHandler(BaseWebhookHandler):
                 "garmin-client-id header does not match configured value",
                 provider="garmin",
                 action="webhook_signature_invalid",
+            )
+            return False
+
+        token = request.path_params.get(CALLBACK_TOKEN_PARAM)
+        if token is None and settings.garmin_accept_webhooks_without_token:
+            log_structured(
+                logger,
+                "warning",
+                "Accepted a Garmin webhook on a URL without the callback token; set the token URL in the Garmin portal",
+                provider="garmin",
+                action="garmin_webhook_without_token_accepted",
+            )
+        elif not callback_token_matches(callback_token(self.provider_name), token):
+            log_structured(
+                logger,
+                "error",
+                "Rejected a Garmin webhook without the current callback token; check the URLs in the Garmin portal",
+                provider="garmin",
+                action="garmin_webhook_url_rejected",
+                token_present=token is not None,
             )
             return False
 

@@ -117,16 +117,17 @@ Once you get access to the Developer Portal, you’ll find the full docs, includ
 
     **Enable endpoints**
     - Open [API Endpoints](https://apis.garmin.com/tools/endpoints)
-    - For **every** endpoint, set the URL to your Open Wearables webhook push endpoint:
+    - For **every** endpoint, set the URL to your Open Wearables webhook URL. It ends in a secret token derived from `SECRET_KEY`, so print it where the backend runs:
 
-    ```
-    https://<your-domain>/api/v1/garmin/webhooks/push
+    ```bash
+    cd backend && uv run python scripts/garmin_webhook_url.py
     ```
 
-    For local development with ngrok:
-    ```
-    https://<your-ngrok-id>.ngrok-free.app/api/v1/garmin/webhooks/push
-    ```
+    The result looks like `https://<your-domain>/api/v1/providers/garmin/webhooks/<token>`. Treat it like a password.
+
+    <Warning>
+    Older URLs without the token are still accepted while `GARMIN_ACCEPT_WEBHOOKS_WITHOUT_TOKEN` is `true` (the default). Once every endpoint in the portal uses the token URL and data is still arriving, set it to `false`.
+    </Warning>
 
     - Set delivery type to **push** (dropdown on the right)
     - Check **enabled** for each endpoint you want to activate
