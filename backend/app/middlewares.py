@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.utils.config_utils import AccessLogLevel
 from app.utils.structured_logging import log_structured
+from app.utils.webhook_callback import redact_callback_url
 
 logger = logging.getLogger("app.access")
 
@@ -26,17 +27,18 @@ _REDACTED = "REDACTED"  # plain word: urlencode would percent-encode brackets
 
 
 def _log_path(request: Request) -> str:
-    """The request path with any secret-bearing query values masked."""
+    """The request path with any secret-bearing path segment or query values masked."""
+    path = redact_callback_url(request.url.path)
     query = request.url.query
     if not query:
-        return request.url.path
+        return path
     try:
         pairs = parse_qsl(query, keep_blank_values=True)
     except ValueError:
         # Unparseable query: drop it wholesale rather than risk logging a secret.
-        return f"{request.url.path}?{_REDACTED}"
+        return f"{path}?{_REDACTED}"
     masked = [(key, _REDACTED if key.lower() in _REDACTED_QUERY_KEYS else value) for key, value in pairs]
-    return f"{request.url.path}?{urlencode(masked)}"
+    return f"{path}?{urlencode(masked)}"
 
 
 def add_cors_middleware(app: FastAPI) -> None:

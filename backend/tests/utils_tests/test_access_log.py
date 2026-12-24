@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.config import Settings, settings
-from app.middlewares import add_access_log_middleware
+from app.middlewares import _log_path, add_access_log_middleware
 from app.utils.config_utils import AccessLogLevel, EnvironmentType
 
 
@@ -106,3 +106,11 @@ class TestAccessLogMiddleware:
         assert "s3cret" not in path
         assert f"{key}=REDACTED" in path
         assert "appli=1" in path
+
+
+def test_webhook_callback_token_is_redacted_from_the_logged_path() -> None:
+    request = MagicMock()
+    request.url.path = "/api/v1/providers/garmin/webhooks/s3cret"
+    request.url.query = ""
+
+    assert _log_path(request) == "/api/v1/providers/garmin/webhooks/redacted"
