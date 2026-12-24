@@ -24,6 +24,8 @@ from app.services.providers.templates.base_oauth import (
     ProviderAccountNotLinkedError,
     ProviderConnectionRefusedError,
 )
+from app.utils.auth import CombinedAuthDep
+from app.utils.redirect_allowlist import is_allowed_redirect
 
 router = APIRouter()
 factory = ProviderFactory()
@@ -58,6 +60,7 @@ def get_oauth_strategy(provider: ProviderName) -> BaseProviderStrategy:
 )
 def authorize_provider(
     provider: str,
+    auth: CombinedAuthDep,
     user_id: Annotated[UUID, Query(description="User ID to connect")],
     redirect_uri: Annotated[str | None, Query(description="Optional redirect URI after authorization")] = None,
 ):
@@ -65,7 +68,17 @@ def authorize_provider(
     Initiate OAuth flow for a provider.
 
     Returns authorization URL where user should be redirected to log in.
+
+    Requires an API key, a developer token, or an SDK user token scoped to `user_id`.
     """
+    if auth.auth_type == "sdk_token" and auth.user_id != user_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Token does not match user_id")
+
+    if redirect_uri is not None and not is_allowed_redirect(redirect_uri):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "redirect_uri is not allowed; add it to OAUTH_REDIRECT_ALLOWLIST"
+        )
+
     strategy = get_oauth_strategy(resolve_provider(provider))
 
     assert strategy.oauth
